@@ -1,0 +1,108 @@
+# Ingeniator AI Command Center (ACC)
+
+ACC is a local-first task ledger and engineering memory for orchestrating AI
+coding agents with explicit human approval gates. It records the full task
+lifecycle (creation, planning, approval, execution claims, review, correction,
+acceptance) in an append-only audit trail, and keeps structured engineering
+memory (decisions, milestones, blockers) linked to tasks. It is a bookkeeping
+and audit system only: it never launches agents and contains no network,
+subprocess, or provider code.
+
+**Status: v0.1.0-alpha, owner-approved source-only scope.**
+The owner approved public distribution on GitHub under Apache-2.0 through
+GitHub's standard source archives. The custom release builder and the
+earlier local candidates are development artifacts. Automated delegation
+is deferred for this alpha. See the [release roadmap](ROADMAP.md) for
+test evidence and publication status.
+
+## Implemented functionality
+
+- Persistent task registry (SQLite, WAL, single-transaction mutations) with a
+  strict state machine: CREATED -> PLANNED -> AWAITING_APPROVAL -> APPROVED ->
+  RUNNING -> AWAITING_REVIEW -> COMPLETED (plus FAILED, REVISION_REQUIRED,
+  CANCELLED).
+- Single-execution claims: one active claim per task, fresh claim tokens
+  required (SHA-256 digests stored, tokens never persisted in clear), stale
+  workers rejected, manual crash recovery with operator confirmation.
+- Ledger-level approval and review separation rules (the assigned agent
+  label cannot approve its own task; the claiming agent label cannot record
+  its own review). These are bookkeeping rules over operator-supplied
+  labels, not authenticated independence — see the security model below.
+- Dependency enforcement (cycle checks, no start before dependencies are
+  COMPLETED) and atomic batch task registration with a linked plan record.
+- Engineering memory: structured JSON records (decision, milestone,
+  test_summary, review_finding, git_baseline, agent_capability, blocker,
+  deferred_work), linkable to tasks from the CLI (`--task`), with bounded
+  size/depth, task/project consistency with inheritance for linked
+  records, and fail-closed secret screening.
+- Heuristic sensitive-data scanner used by the ledger and during source verification.
+- Append-only audit events (enforced by SQLite triggers) and a project
+  status summary.
+- Operator CLI (`python -m acc.tasks`): init, task-create, task-list,
+  task-show, task-status, approve, review, claim, release, recover,
+  decision-register, blocker-register, blocker-list, status-summary,
+  transitions — local bookkeeping only; it never launches agents. See the
+  [synthetic walkthrough](examples/workflow.md).
+
+## Distribution (source-only)
+
+The public distribution is the source tree itself via GitHub's standard
+source archive; there is no packaging tool. The public source contains
+exactly the files in the reviewed [public-files.txt](public-files.txt)
+allowlist. Excluded from the public source: the discontinued custom release
+builder (`tools/`) and its dedicated tests, the development release
+manifest (`release-files.txt`), private ledger databases and logs, git
+bundles, pilot artifacts, credentials, and all other development artifacts
+— all of which remain only in the development repository.
+
+## Planned features (NOT implemented in this alpha)
+
+- Automated orchestrator-to-worker delegation — not implemented. The
+  [provider-neutral worker contract](acc/providers.py) is a typed interface
+  only; no adapter exists and the package cannot launch agents.
+- Codex-to-GLM automated runs under [P2.md](P2.md) (blocked by permission
+  requirements; see the [pilot report](docs/orchestrator-pilot.md)).
+- Offline CI (Windows and Linux) and published benchmarks.
+
+## Requirements and installation
+
+Python 3.12 or newer. Standard library only; no third-party dependencies, no
+installation step beyond cloning. See [docs/installation.md](docs/installation.md).
+
+## Quick start
+
+Run from the repository root:
+
+    python -m acc.tasks --help
+    python -m acc.tasks init
+    python -B -m unittest discover -s tests -t .
+
+Follow the [synthetic walkthrough](examples/workflow.md) for the full task
+lifecycle, including recording a decision linked to a task.
+
+## Documentation
+
+- [Installation instructions](docs/installation.md)
+- [Architecture and trust boundaries](docs/architecture.md)
+- [Orchestrator pilot report](docs/orchestrator-pilot.md)
+- [Security policy](SECURITY.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Release roadmap](ROADMAP.md)
+- [Proposed delegation trial](P2.md)
+
+## Security model (summary)
+
+Only a trusted local operator should have write access to the ledger and run
+its commands. Actor names are operator-supplied attribution labels, not
+authenticated identities: approval and review events recorded through the
+CLI by the same operator environment are operator bookkeeping and never
+constitute independent multi-party review. Independent review of release
+changes must be performed through the native pull-request review process by
+a party other than the implementer. Claim tokens are hashed before storage
+and must be supplied over a private stdin stream. The sensitive-data
+scanner is heuristic defense in depth, not proof of absence. See
+[SECURITY.md](SECURITY.md) and [docs/architecture.md](docs/architecture.md).
+
+## License
+
+[Apache License 2.0](LICENSE).

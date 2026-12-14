@@ -1,0 +1,11 @@
+/data/
+/tests/.tmp/
+/public-source/
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+/build/
+/dist/
+*.egg-info/
