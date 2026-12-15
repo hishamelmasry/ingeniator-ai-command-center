@@ -8,8 +8,9 @@ sufficient.
 
 - Minimum Python 3.12 (`python --version`). Tested only with CPython 3.12;
   other Python versions are untested.
-- Tested only on Windows 11. Linux and macOS are untested; offline CI for
-  Linux is a planned roadmap item.
+- The tagged alpha was tested on Windows 11. The current main branch passes
+  Python 3.12 CI on Windows (142 passed) and Ubuntu (140 passed, 2
+  Windows-specific tests skipped). macOS remains untested.
 - A local filesystem location for the SQLite ledger that only the trusted
   operator can write.
 

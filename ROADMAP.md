@@ -20,10 +20,14 @@ before the repository and tag go public; a pull request is not required.
 - Automated Codex-to-GLM delegation and the [P2 trial](P2.md). The owner
   deferred this work for the alpha. This supersedes the delegation gate
   described in the [historical pilot report](docs/orchestrator-pilot.md).
-- Offline Windows and Linux CI, reproducible synthetic benchmarks,
-  issue templates, and pilot onboarding follow-up.
+- Reproducible synthetic benchmarks and pilot onboarding follow-up.
 
 ## Completed groundwork
+
+- Post-alpha: public issue templates and GitHub Actions CI for Python 3.12.
+  The main-branch [CI run](https://github.com/hishamelmasry/ingeniator-ai-command-center/actions/runs/49626524243)
+  passed on Windows (142 tests) and Ubuntu (140 passed, 2 Windows-specific
+  tests skipped). The original tagged alpha and its 25-file archive are unchanged.
 
 - Persistent task registry and engineering memory with strict state
   transitions, single-execution claims, dependency enforcement, append-only

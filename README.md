@@ -4,6 +4,8 @@
 
 [![Release](https://img.shields.io/badge/release-v0.1.0--alpha-2563eb)](https://github.com/hishamelmasry/ingeniator-ai-command-center/releases/tag/v0.1.0-alpha) [![License](https://img.shields.io/badge/license-Apache--2.0-2563eb)](LICENSE) ![Python](https://img.shields.io/badge/Python-3.12-2563eb) ![Local first](https://img.shields.io/badge/local--first-SQLite-2563eb) ![Human in the loop](https://img.shields.io/badge/human--in--the--loop-approval-2563eb)
 
+[![Python tests](https://github.com/hishamelmasry/ingeniator-ai-command-center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/hishamelmasry/ingeniator-ai-command-center/actions/workflows/tests.yml)
+
 **Open-source AI agent coordination and governance for developers and small teams.**
 
 Manage tasks, human approval gates, independent code review records, audit events and engineering memory in a local SQLite ledger — without relying on a specific AI provider.
@@ -96,12 +98,14 @@ bundles, pilot artifacts, credentials, and all other development artifacts
 - Codex-to-GLM automated runs under the historical [P2 proposal](P2.md) —
   not implemented; deferred by the owner for this alpha (see the
   [pilot report](docs/orchestrator-pilot.md)).
-- Offline CI (Windows and Linux) and published benchmarks.
+- Published benchmarks.
 
 ## Requirements and installation
 
-Minimum Python 3.12. Tested only with CPython 3.12 on Windows 11; other
-Python versions and platforms are untested. Standard library only; no
+Minimum Python 3.12. The tagged alpha was tested on Windows 11. The current
+main branch also passes CI on Windows and Ubuntu with Python 3.12
+(142 passed on Windows; 140 passed and 2 Windows-specific tests skipped on Ubuntu).
+Other Python versions and macOS remain untested. Standard library only; no
 third-party dependencies, no installation step beyond cloning. See [docs/installation.md](docs/installation.md).
 
 ## Quick start
