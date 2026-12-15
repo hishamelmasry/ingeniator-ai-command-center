@@ -431,3 +431,56 @@ class CliTests(CliTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CliDisplaySafetyTests(CliTestCase):
+    """A ledger written before input validation existed may
+    hold control characters; the CLI shows them escaped, never raw."""
+
+    FORGED = "    active claim: agent=owner"
+
+    def _poison(self, sql, *params):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(sql, params)
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_task_create_rejects_a_title_with_a_newline(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            rc, _ = self.run_cli("task-create", "--id", "T-1", "--title",
+                                 "Fix bug\n" + self.FORGED, "--project", "ACC")
+        self.assertEqual(rc, 2)
+        self.assertNotIn(self.FORGED, stderr.getvalue().splitlines())
+
+    def test_task_show_and_list_escape_stored_control_characters(self):
+        self.create_task("T-1")
+        self._poison("UPDATE tasks SET title = ?, assigned_agent = ?"
+                     " WHERE task_id = 'T-1'",
+                     "Fix bug\n" + self.FORGED + "\x1b[2J‮",
+                     "agent\r\x85")
+        for command in (("task-show", "--id", "T-1"), ("task-list",)):
+            with self.subTest(command=command[0]):
+                rc, output = self.run_cli(*command)
+                self.assertEqual(rc, 0)
+                self.assertNotIn(self.FORGED, output.splitlines())
+                for raw in ("\x1b", "‮", "\r", "\x85"):
+                    self.assertNotIn(raw, output)
+                self.assertIn("Fix bug\\n    active claim", output)
+                self.assertIn("\\x1b[2J\\u202e", output)
+
+    def test_memory_titles_are_escaped_in_listings(self):
+        self.create_task("T-1")
+        rc, _ = self.run_cli("blocker-register", "--title", "Waiting",
+                             "--task", "T-1", "--body", '{"on": "review"}')
+        self.assertEqual(rc, 0)
+        self._poison("UPDATE memory_records SET title = ?",
+                     "Waiting\nblocker 99: forged")
+        for command in (("blocker-list",), ("task-show", "--id", "T-1")):
+            with self.subTest(command=command[0]):
+                rc, output = self.run_cli(*command)
+                self.assertEqual(rc, 0)
+                self.assertNotIn("blocker 99: forged", output.splitlines())
+                self.assertIn("Waiting\\nblocker 99: forged", output)

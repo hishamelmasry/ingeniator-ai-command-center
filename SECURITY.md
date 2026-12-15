@@ -59,6 +59,15 @@ readable and writable only by the operator account.
   memory records). Approval notes, rejection reasons, review notes and
   recovery reasons are screened, and only their length is stored. Rejected
   content is never stored and never reflected in error messages.
+- **Display-safe text.** Task titles, agent and actor labels, and memory
+  titles, project IDs and actors refuse control characters (newline, carriage
+  return, tab and the escape that starts ANSI sequences among them), Unicode
+  line and paragraph separators, and bidirectional override and isolate
+  controls, so stored text cannot add lines, colors or reordering to CLI
+  output. Notes and reasons may contain line breaks. Identifiers must match
+  their pattern as a whole, so a trailing newline is rejected. The CLI also
+  prints any such character as an escape, which covers ledgers written before
+  this check existed.
 - **Hardened database paths.** Traversal, symlinks, junctions/reparse points,
   NTFS alternate data streams, reserved device names, and hard-linked database
   files or sidecars are rejected before open; databases must live under

@@ -51,7 +51,11 @@ import hmac
 import re
 from typing import Optional
 
-from acc.policy import Sensitivity, scan_for_sensitive_data
+from acc.policy import (
+    Sensitivity,
+    contains_display_controls,
+    scan_for_sensitive_data,
+)
 from acc.tasks.database import Database, _utc_now
 from acc.tasks.errors import (
     TASK_APPROVAL_REQUIRED,
@@ -69,7 +73,8 @@ from acc.tasks.errors import (
 
 MAX_TEXT_LENGTH = 200
 MAX_NOTE_LENGTH = 1000
-_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+# Matched with fullmatch: "$" alone would also accept a trailing newline.
+_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 PRIORITIES = ("low", "medium", "high", "critical")
 SENSITIVITIES = tuple(item.value for item in Sensitivity)
@@ -139,7 +144,7 @@ _SQL_ACTIVE_CLAIM = (
 
 
 def _validate_identifier(value, what: str, *, max_length: int = 128) -> str:
-    if not isinstance(value, str) or not _ID_PATTERN.match(value):
+    if not isinstance(value, str) or not _ID_PATTERN.fullmatch(value):
         raise TaskStoreError(
             TASK_INVALID_INPUT,
             f"{what} must be 1-128 characters of letters, digits, '.', '_' "
@@ -155,7 +160,7 @@ def _validate_identifier(value, what: str, *, max_length: int = 128) -> str:
 
 
 def _validate_text(value, what: str, *, max_length: int = MAX_TEXT_LENGTH,
-                   allow_empty: bool = False) -> str:
+                   allow_empty: bool = False, multiline: bool = False) -> str:
     if not isinstance(value, str) or (not allow_empty and not value.strip()):
         raise TaskStoreError(
             TASK_INVALID_INPUT, f"{what} must be a non-empty string.",
@@ -165,6 +170,15 @@ def _validate_text(value, what: str, *, max_length: int = MAX_TEXT_LENGTH,
         raise TaskStoreError(
             TASK_INVALID_INPUT, f"{what} exceeds the {max_length} character "
             "limit.",
+            retryable=False,
+        )
+    # Stored text is printed by the CLI: refuse characters that could forge
+    # lines, colors or reordering there. Notes may keep line breaks.
+    if contains_display_controls(value, multiline=multiline):
+        raise TaskStoreError(
+            TASK_INVALID_INPUT,
+            f"{what} must not contain control, line-separator or "
+            "bidirectional-override characters.",
             retryable=False,
         )
     return value
@@ -631,7 +645,7 @@ class TaskStore:
         if not isinstance(actor, str) or not actor.strip():
             raise TaskStoreError(TASK_INVALID_INPUT, "An approver is required.")
         note = _validate_text(note, "Approval note", max_length=MAX_NOTE_LENGTH,
-                              allow_empty=True)
+                              allow_empty=True, multiline=True)
         _validate_secret_free(note)
         actor = _validate_actor(actor)
         with self.db.transaction() as conn:
@@ -670,7 +684,7 @@ class TaskStore:
         if not isinstance(actor, str) or not actor.strip():
             raise TaskStoreError(TASK_INVALID_INPUT, "An approver is required.")
         reason = _validate_text(reason, "Rejection reason",
-                                max_length=MAX_NOTE_LENGTH)
+                                max_length=MAX_NOTE_LENGTH, multiline=True)
         _validate_secret_free(reason)
         actor = _validate_actor(actor)
         with self.db.transaction() as conn:
@@ -703,7 +717,7 @@ class TaskStore:
         self, task_id: str, *, actor: str, outcome: str, note: str = ""
     ) -> dict:
         note = _validate_text(note, "Review note", max_length=MAX_NOTE_LENGTH,
-                              allow_empty=True)
+                              allow_empty=True, multiline=True)
         _validate_secret_free(note)
         actor = _validate_actor(actor)
         if outcome not in ("approved", "revision_required"):
@@ -902,7 +916,7 @@ class TaskStore:
         """
         operator = _validate_actor(operator, "Operator")
         reason = _validate_text(reason, "Recovery reason",
-                                max_length=MAX_NOTE_LENGTH)
+                                max_length=MAX_NOTE_LENGTH, multiline=True)
         _validate_secret_free(reason)
         if previous_executor_stopped is not True:
             raise TaskStoreError(

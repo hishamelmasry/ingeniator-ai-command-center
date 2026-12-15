@@ -1623,3 +1623,93 @@ class TaskAtomicRegistrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DisplaySafetyTests(RegistryTestCase):
+    """Text that the CLI prints cannot carry characters that
+    change how a line is displayed, and identifiers are matched whole."""
+
+    # C0 and C1 controls (newline, carriage return, tab, NUL, ESC, DEL, NEL),
+    # Unicode line and paragraph separators, bidirectional override/isolate.
+    UNSAFE = ("\n", "\r", "\t", "\x00", "\x1b", "\x7f", "\x85",
+              " ", " ", "‮", "⁦")
+
+    def assert_nothing_stored(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            counts = (
+                conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM memory_records").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+            )
+        finally:
+            conn.close()
+        self.assertEqual(counts, (0, 0, 0))
+
+    def assert_invalid(self, operation):
+        with self.assertRaises(TaskStoreError) as ctx:
+            operation()
+        self.assertEqual(ctx.exception.code, TASK_INVALID_INPUT)
+
+    def test_identifiers_with_a_trailing_newline_are_rejected(self):
+        self.assert_invalid(lambda: self.make_task("T-1\n"))
+        self.assert_invalid(lambda: self.make_task("T-1", project_id="ACC\n"))
+        self.assert_nothing_stored()
+
+    def test_unsafe_characters_rejected_in_task_text_and_labels(self):
+        for char in self.UNSAFE:
+            with self.subTest(char=repr(char)):
+                self.assert_invalid(
+                    lambda: self.make_task("T-1", title=f"Fix{char}bug"))
+                self.assert_invalid(
+                    lambda: self.make_task("T-1", assigned_agent=f"w{char}x"))
+                self.assert_invalid(
+                    lambda: self.make_task("T-1", actor=f"eng{char}ineer"))
+        self.assert_nothing_stored()
+
+    def test_unsafe_characters_rejected_in_claim_and_approval_labels(self):
+        self.make_task("T-1")
+        self.store.set_status("T-1", "PLANNED", actor="engineer")
+        self.store.set_status("T-1", "AWAITING_APPROVAL", actor="engineer")
+        self.assert_invalid(
+            lambda: self.store.approve_task("T-1", actor="own\x1b[2Jer"))
+        self.store.approve_task("T-1", actor="owner")
+        self.assert_invalid(
+            lambda: self.store.claim_task("T-1", agent="worker\nadmin",
+                                          claim_token="token-" + "a" * 32))
+        self.assertEqual(self.store.get_task("T-1")["status"], "APPROVED")
+        self.assertIsNone(self.store.get_active_claim("T-1"))
+
+    def test_notes_keep_line_breaks_but_refuse_other_controls(self):
+        self.make_task("T-1")
+        self.store.set_status("T-1", "PLANNED", actor="engineer")
+        self.store.set_status("T-1", "AWAITING_APPROVAL", actor="engineer")
+        self.assert_invalid(lambda: self.store.reject_task(
+            "T-1", actor="owner", reason="needs\x1b[31m work"))
+        self.assert_invalid(lambda: self.store.reject_task(
+            "T-1", actor="owner", reason="needs ‮work"))
+        self.store.reject_task("T-1", actor="owner",
+                               reason="Missing tests.\r\nAdd them.\tThanks")
+        self.assertEqual(self.store.get_task("T-1")["status"], "PLANNED")
+
+    def test_ordinary_unicode_text_is_still_accepted(self):
+        # Arabic with a zero-width non-joiner and a left-to-right mark, and an
+        # emoji sequence joined by a zero-width joiner.
+        title = "مهمة‌ تجربة ‎(ACC) \U0001F468‍\U0001F4BB"
+        task = self.make_task("T-1", title=title, assigned_agent="عامل")
+        self.assertEqual(task["title"], title)
+
+    def test_unsafe_characters_rejected_in_memory_text(self):
+        memory = MemoryStore(self.db_path)
+        self.addCleanup(memory.close)
+        self.assert_invalid(lambda: memory.add_record(
+            "decision", "Use SQLite\n    status: APPROVED", {"why": "local"}))
+        self.assert_invalid(lambda: memory.add_record(
+            "decision", "Use SQLite", {"why": "local"}, project_id="ACC "))
+        self.assert_invalid(lambda: memory.add_record(
+            "decision", "Use SQLite", {"why": "local"}, actor="eng\x1bineer"))
+        self.assert_nothing_stored()
+        # Structured bodies are data, not display lines: line breaks stay
+        # allowed inside JSON string values.
+        record = memory.add_record("decision", "Use SQLite",
+                                   {"why": "local\nand simple"})
+        self.assertEqual(record["body"]["why"], "local\nand simple")

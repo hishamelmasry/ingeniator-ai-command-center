@@ -17,8 +17,16 @@ from acc.tasks import (
     TaskStore,
     TaskStoreError,
 )
+from acc.policy import escape_display_controls
 from acc.tasks.errors import TASK_CLAIM_TOKEN_INVALID
 from acc.tasks.registry import GATED_TRANSITIONS
+
+
+def _print(text: str = "", *, file=None) -> None:
+    """Print one line. Stored text may predate input validation, so control
+    characters are shown escaped and cannot add lines, colors or reordering.
+    """
+    print(escape_display_controls(text), file=file)
 
 
 def _open_task_store(db_path: Optional[str]) -> TaskStore:
@@ -30,21 +38,21 @@ def _open_memory_store(db_path: Optional[str]) -> MemoryStore:
 
 
 def _print_task(task: dict) -> None:
-    print(
+    _print(
         f"{task['task_id']}  [{task['status']}]  priority={task['priority']}"
         f"  sensitivity={task['sensitivity']}"
         f"  review={'yes' if task['review_required'] else 'no'}"
         f"  project={task['project_id']}"
         + (f"  agent={task['assigned_agent']}" if task["assigned_agent"] else "")
     )
-    print(f"    title: {task['title']}")
-    print(f"    created: {task['created_at']}  updated: {task['updated_at']}")
+    _print(f"    title: {task['title']}")
+    _print(f"    created: {task['created_at']}  updated: {task['updated_at']}")
 
 
 def _cmd_init(args) -> int:
     database = Database(args.db)  # initializes the schema; nothing else needed
     database.close()
-    print(f"database initialized: {args.db or DEFAULT_DB_PATH}")
+    _print(f"database initialized: {args.db or DEFAULT_DB_PATH}")
     return 0
 
 
@@ -75,7 +83,7 @@ def _cmd_task_list(args) -> int:
     finally:
         store.close()
     if not tasks:
-        print("no tasks")
+        _print("no tasks")
         return 0
     for task in tasks:
         _print_task(task)
@@ -87,7 +95,7 @@ def _cmd_task_show(args) -> int:
     try:
         task = store.get_task(args.id)
         if task is None:
-            print(f"task not found: {args.id}", file=sys.stderr)
+            _print(f"task not found: {args.id}", file=sys.stderr)
             return 1
         dependencies = store.get_dependencies(args.id)
         claim = store.get_active_claim(args.id)
@@ -96,26 +104,26 @@ def _cmd_task_show(args) -> int:
         store.close()
     _print_task(task)
     if task["parent_task_id"]:
-        print(f"    parent: {task['parent_task_id']}")
+        _print(f"    parent: {task['parent_task_id']}")
     if dependencies:
-        print("    dependencies:")
+        _print("    dependencies:")
         for dep in dependencies:
-            print(f"      - {dep['depends_on_task_id']}")
+            _print(f"      - {dep['depends_on_task_id']}")
     if claim:
-        print(f"    active claim: agent={claim['agent']}")
-    print(f"    events: {len(events)}")
+        _print(f"    active claim: agent={claim['agent']}")
+    _print(f"    events: {len(events)}")
     for event in events:
         detail = event["detail"] or ""
-        print(f"      {event['occurred_at']}  {event['event_type']}  {detail}")
+        _print(f"      {event['occurred_at']}  {event['event_type']}  {detail}")
     memory = _open_memory_store(args.db)
     try:
         records = memory.list_records(task_id=args.id)
     finally:
         memory.close()
     if records:
-        print("    linked memory records:")
+        _print("    linked memory records:")
         for record in records:
-            print(
+            _print(
                 f"      - [{record['category']}] {record['record_id']}:"
                 f" {record['title']}"
             )
@@ -217,7 +225,7 @@ def _cmd_recover(args) -> int:
     finally:
         store.close()
     _print_task(task)
-    print("recovery recorded; a new claim with a new token is required")
+    _print("recovery recorded; a new claim with a new token is required")
     return 0
 
 
@@ -239,9 +247,9 @@ def _register_memory_record(args, category: str) -> int:
         )
     finally:
         store.close()
-    print(f"{category} recorded: record_id={record['record_id']}")
+    _print(f"{category} recorded: record_id={record['record_id']}")
     if args.task:
-        print(f"linked to task: {args.task}")
+        _print(f"linked to task: {args.task}")
     return 0
 
 
@@ -257,11 +265,11 @@ def _cmd_blocker_list(args) -> int:
     finally:
         store.close()
     for record in records:
-        print(f"blocker {record['record_id']}: {record['title']}")
+        _print(f"blocker {record['record_id']}: {record['title']}")
     for record in deferred:
-        print(f"deferred {record['record_id']}: {record['title']}")
+        _print(f"deferred {record['record_id']}: {record['title']}")
     if not records and not deferred:
-        print("no blockers or deferred work recorded")
+        _print("no blockers or deferred work recorded")
     return 0
 
 
@@ -271,11 +279,11 @@ def _cmd_status_summary(args) -> int:
         summary = store.project_summary(project_id=args.project)
     finally:
         store.close()
-    print(f"tasks: {summary['tasks']}")
+    _print(f"tasks: {summary['tasks']}")
     for status, count in sorted(summary["by_status"].items()):
-        print(f"  {status}: {count}")
+        _print(f"  {status}: {count}")
     for project, count in sorted(summary["by_project"].items()):
-        print(f"  project {project}: {count}")
+        _print(f"  project {project}: {count}")
     return 0
 
 
@@ -469,7 +477,7 @@ def _print_transitions(args) -> int:
             f"{target} ({command})"
             for target, command in sorted(GATED_TRANSITIONS.get(status, {}).items())
         ]
-        print(f"{status}: {', '.join(shown) if shown else '(terminal)'}")
+        _print(f"{status}: {', '.join(shown) if shown else '(terminal)'}")
     return 0
 
 
@@ -479,10 +487,10 @@ def main(argv: Optional[list] = None) -> int:
     try:
         return args.func(args)
     except TaskStoreError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _print(f"error: {exc}", file=sys.stderr)
         return 2
     except json.JSONDecodeError:
-        print("error: --body must be a valid JSON object", file=sys.stderr)
+        _print("error: --body must be a valid JSON object", file=sys.stderr)
         return 2
 
 

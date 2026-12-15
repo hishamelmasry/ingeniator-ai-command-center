@@ -26,7 +26,7 @@ import json
 import math
 from typing import Optional
 
-from acc.policy import scan_for_sensitive_data
+from acc.policy import contains_display_controls, scan_for_sensitive_data
 from acc.tasks.database import Database, _json_dumps, _utc_now
 from acc.tasks.errors import (
     TASK_INVALID_INPUT,
@@ -190,6 +190,14 @@ def prepare_record(
             "Title must be a non-empty string of at most 200 characters.",
             retryable=False,
         )
+    # Titles, project IDs and actors are printed by the CLI.
+    if contains_display_controls(title):
+        raise TaskStoreError(
+            TASK_INVALID_INPUT,
+            "Title must not contain control, line-separator or "
+            "bidirectional-override characters.",
+            retryable=False,
+        )
     if not isinstance(body, dict):
         raise TaskStoreError(
             TASK_INVALID_INPUT,
@@ -234,6 +242,13 @@ def prepare_record(
                 "characters.",
                 retryable=False,
             )
+        if contains_display_controls(project_id):
+            raise TaskStoreError(
+                TASK_INVALID_INPUT,
+                "Project ID must not contain control, line-separator or "
+                "bidirectional-override characters.",
+                retryable=False,
+            )
     _scan = scan_for_sensitive_data(title, body_text, metadata_text,
                                     project_id)
     if _scan:
@@ -272,6 +287,13 @@ def prepare_record(
             raise TaskStoreError(
                 TASK_INVALID_INPUT,
                 "Actor must be a string of at most 64 characters.",
+                retryable=False,
+            )
+        if contains_display_controls(actor):
+            raise TaskStoreError(
+                TASK_INVALID_INPUT,
+                "Actor must not contain control, line-separator or "
+                "bidirectional-override characters.",
                 retryable=False,
             )
         hits = scan_for_sensitive_data(actor)
