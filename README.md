@@ -25,9 +25,10 @@ test evidence and publication status.
   required (SHA-256 digests stored, tokens never persisted in clear), stale
   workers rejected, manual crash recovery with operator confirmation.
 - Ledger-level approval and review separation rules (the assigned agent
-  label cannot approve its own task; the claiming agent label cannot record
-  its own review). These are bookkeeping rules over operator-supplied
-  labels, not authenticated independence — see the security model below.
+  label cannot approve or reject its own task; the claiming agent label
+  cannot record its own review). These are bookkeeping rules over
+  operator-supplied labels, not authenticated independence — see the
+  security model below.
 - Dependency enforcement (cycle checks, no start before dependencies are
   COMPLETED) and atomic batch task registration with a linked plan record
   (both through the Python API; no CLI command yet).

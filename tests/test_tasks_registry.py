@@ -508,6 +508,55 @@ class ApprovalRejectionTests(RegistryTestCase):
                 self.assertEqual(ctx.exception.code, TASK_INVALID_TRANSITION)
         self.assertEqual(self.store.get_task("T-REJ-LATE")["status"], "APPROVED")
 
+    def test_reject_refused_from_every_other_status(self):
+        # Test setup writes the status directly; the tasks table has no
+        # append-only trigger and only the refusal itself is under test.
+        for status in STATUSES:
+            if status == "AWAITING_APPROVAL":
+                continue
+            task_id = f"T-REJ-{status}"
+            self.make_task(task_id)
+            conn = sqlite3.connect(self.db_path)
+            try:
+                with conn:
+                    conn.execute("UPDATE tasks SET status = ? WHERE task_id = ?",
+                                 (status, task_id))
+            finally:
+                conn.close()
+            with self.subTest(status=status):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.reject_task(task_id, actor="owner", reason="no")
+                self.assertEqual(ctx.exception.code, TASK_INVALID_TRANSITION)
+                self.assertEqual(self.store.get_task(task_id)["status"], status)
+                self.assertNotIn("approval_rejected", self._event_types(task_id))
+
+    def test_reject_accepts_reason_at_the_limit(self):
+        task_id = self._awaiting()
+        self.store.reject_task(task_id, actor="owner", reason="x" * 1000)
+        event = self.store.get_events(task_id)[-2]
+        self.assertEqual(event["event_type"], "approval_rejected")
+        self.assertEqual(json.loads(event["detail"]), {"reason_length": 1000})
+
+    def test_reject_is_atomic(self):
+        task_id = self._awaiting()
+        real_record_event = self.store.db.record_event
+        calls = []
+
+        def fail_second_event(*args, **kwargs):
+            calls.append(args[0])
+            if len(calls) == 2:
+                raise sqlite3.OperationalError("simulated failure")
+            return real_record_event(*args, **kwargs)
+
+        with mock.patch.object(self.store.db, "record_event",
+                               side_effect=fail_second_event):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.store.reject_task(task_id, actor="owner", reason="no")
+        self.assertEqual(calls, ["approval_rejected", "status_changed"])
+        self.assertEqual(self.store.get_task(task_id)["status"],
+                         "AWAITING_APPROVAL")
+        self.assertNotIn("approval_rejected", self._event_types(task_id))
+
     def test_reject_missing_task(self):
         with self.assertRaises(TaskStoreError) as ctx:
             self.store.reject_task("T-GHOST", actor="owner", reason="no")

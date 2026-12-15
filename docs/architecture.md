@@ -54,7 +54,8 @@ transaction, so validation and update cannot race.
 
 Transitions not listed are invalid; the gated transitions (marked "only")
 must go through their dedicated audited commands. `python -m acc.tasks
-transitions` prints the same table.
+transitions` lists the same transitions, naming the command for each gated
+one.
 
     CREATED           -> PLANNED | CANCELLED
     PLANNED           -> AWAITING_APPROVAL | CANCELLED
@@ -78,8 +79,8 @@ transitions` prints the same table.
 - One active claim per task is enforced by a partial unique index, preventing
   duplicate or concurrent execution.
 - The approver cannot claim the task; the claiming agent cannot review it;
-  the assigned agent cannot approve it. These are bookkeeping-level separation
-  rules (see the trust model below).
+  the assigned agent cannot approve or reject it. These are bookkeeping-level
+  separation rules (see the trust model below).
 - There is no automatic expiry and no distributed lease. Crash recovery
   (`recover_abandoned_claim`) is manual: the operator confirms the previous
   executor has stopped and gives a reason; the old claim is released and a NEW

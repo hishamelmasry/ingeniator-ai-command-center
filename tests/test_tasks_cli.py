@@ -383,6 +383,26 @@ class CliTests(CliTestCase):
         self.assertIn("approval_rejected", output)
         self.assertNotIn("approval_granted", output)
 
+    def test_reject_cli_requires_reason_and_an_independent_actor(self):
+        self.create_task("T-REJ-NEG", agent="worker")
+        self.run_cli("task-status", "--id", "T-REJ-NEG", "--status", "PLANNED",
+                     "--actor", "engineer")
+        self.run_cli("task-status", "--id", "T-REJ-NEG",
+                     "--status", "AWAITING_APPROVAL", "--actor", "engineer")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                self.run_cli("reject", "--id", "T-REJ-NEG", "--actor", "owner")
+        self.assertEqual(ctx.exception.code, 2)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            rc, _ = self.run_cli("reject", "--id", "T-REJ-NEG",
+                                 "--actor", "worker", "--reason", "withdraw")
+        self.assertEqual(rc, 2)
+        self.assertIn("independent approver", stderr.getvalue())
+        rc, output = self.run_cli("task-show", "--id", "T-REJ-NEG")
+        self.assertIn("[AWAITING_APPROVAL]", output)
+        self.assertNotIn("approval_rejected", output)
+
     def test_transitions_output_shows_gated_paths(self):
         rc, output = self.run_cli("transitions")
         self.assertEqual(rc, 0)

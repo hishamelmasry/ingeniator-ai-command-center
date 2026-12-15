@@ -49,7 +49,7 @@ readable and writable only by the operator account.
   transitions require the active token; stale or released tokens are rejected.
 - **Single active execution claim per task** enforced by a partial unique
   index; the approver cannot claim, the claiming agent cannot review, and the
-  assigned agent cannot approve.
+  assigned agent cannot approve or reject.
 - **Strict state machine** with gated transitions so approval and review
   outcomes cannot be recorded through side doors. A task awaiting approval
   leaves that state only through `approve` (to APPROVED) or `reject` (back to
