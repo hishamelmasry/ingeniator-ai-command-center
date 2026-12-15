@@ -102,11 +102,17 @@ bundles, pilot artifacts, credentials, and all other development artifacts
 
 ## Requirements and installation
 
-Minimum Python 3.12. The tagged alpha was tested on Windows 11. The current
-main branch also passes CI on Windows and Ubuntu with Python 3.12
-(142 passed on Windows; 140 passed and 2 Windows-specific tests skipped on Ubuntu).
-Other Python versions and macOS remain untested. Standard library only; no
-third-party dependencies, no installation step beyond cloning. See [docs/installation.md](docs/installation.md).
+Minimum Python 3.12. Standard library only; no third-party dependencies, no
+installation step beyond cloning. See [docs/installation.md](docs/installation.md).
+
+- Tagged alpha (`v0.1.0-alpha`): at release, tested only with CPython 3.12.10
+  on Windows 11, where all 142 of its tests passed
+  ([release notes](https://github.com/hishamelmasry/ingeniator-ai-command-center/releases/tag/v0.1.0-alpha)).
+- Main branch: commit `d785624` passed Python 3.12 CI on Windows (154 tests
+  passed) and Ubuntu (152 passed, 2 Windows-specific tests skipped) in
+  [run 49666496892](https://github.com/hishamelmasry/ingeniator-ai-command-center/actions/runs/49666496892).
+
+Other Python versions and macOS remain untested.
 
 ## Quick start
 

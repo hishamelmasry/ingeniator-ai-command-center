@@ -8,9 +8,12 @@ sufficient.
 
 - Minimum Python 3.12 (`python --version`). Tested only with CPython 3.12;
   other Python versions are untested.
-- The tagged alpha was tested on Windows 11. The current main branch passes
-  Python 3.12 CI on Windows (142 passed) and Ubuntu (140 passed, 2
-  Windows-specific tests skipped). macOS remains untested.
+- Tagged alpha (`v0.1.0-alpha`): at release, tested only with CPython
+  3.12.10 on Windows 11, where all 142 of its tests passed.
+- Main branch: commit `d785624` passed Python 3.12 CI on Windows (154 tests
+  passed) and Ubuntu (152 passed, 2 Windows-specific tests skipped) in
+  [run 49666496892](https://github.com/hishamelmasry/ingeniator-ai-command-center/actions/runs/49666496892).
+  macOS remains untested.
 - A local filesystem location for the SQLite ledger that only the trusted
   operator can write.
 
