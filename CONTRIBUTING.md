@@ -20,8 +20,9 @@ runtime dependencies.
 2. Make the change with tests. Every new behavior needs a regression test;
    every fixed defect needs a test that fails without the fix.
 3. Run the full suite (command above). All tests must pass.
-4. Submit a pull request describing what changed, what is implemented vs
-   planned, and the test results.
+4. Describe what changed, what is implemented vs planned, and the test
+   results. Outside contributors do this in a pull request; a pull request
+   is not required for the independent review itself (step 5).
 5. An independent review of the actual code and tests is required before
    release, as set out in the
    [Independent review policy](#independent-review-policy) below. For

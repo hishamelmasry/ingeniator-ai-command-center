@@ -49,7 +49,8 @@ before the repository and tag go public; a pull request is not required.
   clean public-source directory, per-file SHA-256 manifest evidence, and
   the Codex-identified decision regression test corrected (rejected
   decision records verified absent at the database level).
-- Release stabilization (ACC-RELEASE-11): Python 3.15-compatible
-  reserved-name check, secret screening of task and project identifiers, an
-  audited approval rejection (`reject`), corrected security wording, and an
-  independent review policy that does not require a pull request.
+- Release stabilization (ACC-RELEASE-11): a reserved-name check that no
+  longer depends on `PurePath.is_reserved()` (removed in Python 3.15; only
+  CPython 3.12 is tested), secret screening of task and project identifiers,
+  an audited approval rejection (`reject`), corrected security wording, and
+  an independent review policy that does not require a pull request.

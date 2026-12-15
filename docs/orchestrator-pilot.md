@@ -35,18 +35,19 @@ verify the pilot run:
 
 **Automated delegation is not implemented; it is deferred by the owner for
 this alpha** (the pilot needed permission grants that were not approved at
-the time). The worker environment requires explicit permission grants
-(provider, tool, and integration allowances) that are not yet approved in the
-target deployment; until those are pinned, the orchestrator cannot hand off
-execution to a worker session automatically. Local sandbox constraints
+the time). At the time of the pilot, the worker environment required
+explicit permission grants (provider, tool, and integration allowances) that
+were not approved in the target deployment, so the orchestrator could not
+hand off execution to a worker session automatically. Those grants remain a
+prerequisite if the deferred work is resumed. Local sandbox constraints
 (read-only state stores in the pilot's isolated profile) also complicated
 unattended runs.
 
 Consequences for the alpha:
 
 - No adapter implements the [`Worker` contract](../acc/providers.py).
-- A local operator can record a manual handoff in the ledger while the
-  automated integration is developed (see the
+- A local operator records handoffs manually in the ledger while automated
+  delegation is deferred (see the
   [synthetic walkthrough](../examples/workflow.md)).
 
 ## Release review
