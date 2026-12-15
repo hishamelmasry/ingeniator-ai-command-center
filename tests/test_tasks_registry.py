@@ -1631,7 +1631,10 @@ class DisplaySafetyTests(RegistryTestCase):
     # C0 and C1 controls (newline, carriage return, tab, NUL, ESC, DEL, NEL),
     # Unicode line and paragraph separators, bidirectional override/isolate.
     UNSAFE = ("\n", "\r", "\t", "\x00", "\x1b", "\x7f", "\x85",
-              " ", " ", "‮", "⁦")
+              "\u2028", "\u2029",
+              # every bidirectional embedding, override, pop and isolate
+              "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+              "\u2066", "\u2067", "\u2068", "\u2069")
 
     def assert_nothing_stored(self):
         conn = sqlite3.connect(self.db_path)
@@ -1679,6 +1682,17 @@ class DisplaySafetyTests(RegistryTestCase):
         self.assertEqual(self.store.get_task("T-1")["status"], "APPROVED")
         self.assertIsNone(self.store.get_active_claim("T-1"))
 
+    def test_claim_tokens_and_expected_agent_follow_the_same_rule(self):
+        self.drive_to_approved("T-1")
+        self.assert_invalid(lambda: self.store.claim_task(
+            "T-1", agent="worker", claim_token="claim\t" + "a" * 32))
+        token = "claim-" + "b" * 32
+        self.store.claim_task("T-1", agent="worker", claim_token=token)
+        self.assert_invalid(lambda: self.store.release_claim(
+            "T-1", actor="worker", claim_token=token,
+            expected_agent="worker\n"))
+        self.assertEqual(self.store.get_task("T-1")["status"], "RUNNING")
+
     def test_notes_keep_line_breaks_but_refuse_other_controls(self):
         self.make_task("T-1")
         self.store.set_status("T-1", "PLANNED", actor="engineer")
@@ -1686,16 +1700,36 @@ class DisplaySafetyTests(RegistryTestCase):
         self.assert_invalid(lambda: self.store.reject_task(
             "T-1", actor="owner", reason="needs\x1b[31m work"))
         self.assert_invalid(lambda: self.store.reject_task(
-            "T-1", actor="owner", reason="needs ‮work"))
+            "T-1", actor="owner", reason="needs \u202ework"))
         self.store.reject_task("T-1", actor="owner",
                                reason="Missing tests.\r\nAdd them.\tThanks")
         self.assertEqual(self.store.get_task("T-1")["status"], "PLANNED")
+        # The other notes and reasons keep line breaks too.
+        self.store.set_status("T-1", "AWAITING_APPROVAL", actor="engineer")
+        self.store.approve_task("T-1", actor="owner", note="ok\nship it")
+        token = "claim-" + "c" * 32
+        self.store.claim_task("T-1", agent="worker", claim_token=token)
+        self.store.recover_abandoned_claim(
+            "T-1", operator="owner", previous_executor_stopped=True,
+            reason="Worker crashed.\nRestarting.")
+        self.assertEqual(self.store.get_task("T-1")["status"], "APPROVED")
+        self.make_task("T-2", review_required=True)
+        self._drive_existing_to_approved("T-2")
+        token = "claim-" + "d" * 32
+        self.store.claim_task("T-2", agent="worker", claim_token=token)
+        self.store.set_status("T-2", "AWAITING_REVIEW", actor="worker",
+                              claim_token=token)
+        self.store.record_review("T-2", actor="reviewer", outcome="approved",
+                                 note="Read the diff.\nTests pass.")
+        self.assertEqual(self.store.get_task("T-2")["status"], "COMPLETED")
 
     def test_ordinary_unicode_text_is_still_accepted(self):
-        # Arabic with a zero-width non-joiner and a left-to-right mark, and an
-        # emoji sequence joined by a zero-width joiner.
-        title = "مهمة‌ تجربة ‎(ACC) \U0001F468‍\U0001F4BB"
-        task = self.make_task("T-1", title=title, assigned_agent="عامل")
+        # Arabic with a zero-width non-joiner and left-to-right and
+        # right-to-left marks, a combining acute accent, and an emoji
+        # sequence joined by a zero-width joiner.
+        title = ("\u0645\u0647\u0645\u0629\u200c \u062a\u062c\u0631\u0628\u0629"
+                 " \u200e(ACC)\u200f cafe\u0301 \U0001f468\u200d\U0001f4bb")
+        task = self.make_task("T-1", title=title, assigned_agent="\u0639\u0627\u0645\u0644")
         self.assertEqual(task["title"], title)
 
     def test_unsafe_characters_rejected_in_memory_text(self):
@@ -1704,7 +1738,7 @@ class DisplaySafetyTests(RegistryTestCase):
         self.assert_invalid(lambda: memory.add_record(
             "decision", "Use SQLite\n    status: APPROVED", {"why": "local"}))
         self.assert_invalid(lambda: memory.add_record(
-            "decision", "Use SQLite", {"why": "local"}, project_id="ACC "))
+            "decision", "Use SQLite", {"why": "local"}, project_id="ACC\u2028"))
         self.assert_invalid(lambda: memory.add_record(
             "decision", "Use SQLite", {"why": "local"}, actor="eng\x1bineer"))
         self.assert_nothing_stored()

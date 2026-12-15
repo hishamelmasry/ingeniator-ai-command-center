@@ -459,17 +459,64 @@ class CliDisplaySafetyTests(CliTestCase):
         self.create_task("T-1")
         self._poison("UPDATE tasks SET title = ?, assigned_agent = ?"
                      " WHERE task_id = 'T-1'",
-                     "Fix bug\n" + self.FORGED + "\x1b[2J‮",
+                     "Fix bug\n" + self.FORGED + "\x1b[2J\u202e",
                      "agent\r\x85")
         for command in (("task-show", "--id", "T-1"), ("task-list",)):
             with self.subTest(command=command[0]):
                 rc, output = self.run_cli(*command)
                 self.assertEqual(rc, 0)
                 self.assertNotIn(self.FORGED, output.splitlines())
-                for raw in ("\x1b", "‮", "\r", "\x85"):
+                for raw in ("\x1b", "\u202e", "\r", "\x85"):
                     self.assertNotIn(raw, output)
                 self.assertIn("Fix bug\\n    active claim", output)
                 self.assertIn("\\x1b[2J\\u202e", output)
+
+    def test_active_claim_line_cannot_be_forged_by_a_stored_agent(self):
+        from acc.tasks import TaskStore
+        store = TaskStore(self.db_path)
+        try:
+            store.create_task("T-1", "Example", "ACC", actor="engineer")
+            store.set_status("T-1", "PLANNED", actor="engineer")
+            store.set_status("T-1", "AWAITING_APPROVAL", actor="engineer")
+            store.approve_task("T-1", actor="owner")
+            store.claim_task("T-1", agent="worker",
+                             claim_token="claim-" + "e" * 32)
+        finally:
+            store.close()
+        self._poison("UPDATE task_claims SET agent = ?",
+                     "worker\n    events: 0\x1b[2K")
+        rc, output = self.run_cli("task-show", "--id", "T-1")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("    events: 0", output.splitlines())
+        self.assertNotIn("\x1b", output)
+        self.assertIn("agent=worker\\n    events: 0\\x1b[2K", output)
+
+    def test_every_cli_output_line_goes_through_the_escaping_print(self):
+        """Pins every print site, including future ones: the only bare
+        print() call in the CLI module is the one inside _print, and the
+        module writes to no stream directly."""
+        import ast
+        import inspect
+        import acc.tasks.__main__ as cli_module
+        tree = ast.parse(inspect.getsource(cli_module))
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "print"
+        ]
+        printer = next(node for node in tree.body
+                       if isinstance(node, ast.FunctionDef)
+                       and node.name == "_print")
+        inside = {id(node) for node in ast.walk(printer)}
+        self.assertEqual(len(calls), 1, [node.lineno for node in calls])
+        self.assertIn(id(calls[0]), inside)
+        writes = [
+            node.lineno for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("write", "writelines")
+        ]
+        self.assertEqual(writes, [])
 
     def test_memory_titles_are_escaped_in_listings(self):
         self.create_task("T-1")
