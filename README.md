@@ -1,5 +1,15 @@
 # Ingeniator AI Command Center (ACC)
 
+**One command center. Multiple AI agents. Human control.**
+
+[![Release](https://img.shields.io/badge/release-v0.1.0--alpha-2563eb)](https://github.com/hishamelmasry/ingeniator-ai-command-center/releases/tag/v0.1.0-alpha) [![License](https://img.shields.io/badge/license-Apache--2.0-2563eb)](LICENSE) ![Python](https://img.shields.io/badge/Python-3.12-2563eb) ![Local first](https://img.shields.io/badge/local--first-SQLite-2563eb) ![Human in the loop](https://img.shields.io/badge/human--in--the--loop-approval-2563eb)
+
+**Open-source AI agent coordination and governance for developers and small teams.**
+
+Manage tasks, human approval gates, independent code review records, audit events and engineering memory in a local SQLite ledger — without relying on a specific AI provider.
+
+[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Ingeniator AI](https://ingeniatorai.com)
+
 ACC is a local-first task ledger and engineering memory for orchestrating AI
 coding agents with explicit human approval gates. It records the full task
 lifecycle (creation, planning, approval, execution claims, review, correction,
@@ -14,6 +24,26 @@ GitHub's standard source archives. The custom release builder and the
 earlier local candidates are development artifacts. Automated delegation
 is deferred for this alpha. See the [release roadmap](ROADMAP.md) for
 test evidence and publication status.
+
+## How ACC fits into an AI coding workflow
+
+```mermaid
+flowchart TD
+    O["Human operator"] --> A["Plan and approve task"]
+    A --> W["Implementation agent · run externally"]
+    W --> R["Independent reviewer · run externally"]
+    R -->|Corrections required| A
+    R -->|Approved| C["Record completion"]
+    A -.-> L["ACC · local SQLite ledger"]
+    W -.-> L
+    R -.-> L
+    C -.-> L
+    L --> M["Task history and engineering memory"]
+    classDef blue fill:#2563eb,stroke:#1d4ed8,color:#fff
+    class O,A,C,L blue
+```
+
+The arrows show the operator-managed workflow, not automated agent execution. ACC records the handoffs; agents and reviewers run separately.
 
 ## Implemented functionality
 
