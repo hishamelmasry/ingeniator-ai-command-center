@@ -223,7 +223,19 @@ def prepare_record(
             f"Body exceeds the {MAX_BODY_BYTES} byte limit.",
             retryable=False,
         )
-    _scan = scan_for_sensitive_data(title, body_text, metadata_text)
+    # The project ID is validated before screening so a non-string value
+    # is reported as invalid input, not raised as a TypeError.
+    if project_id is not None:
+        if (not isinstance(project_id, str) or not project_id.strip()
+                or len(project_id) > 128):
+            raise TaskStoreError(
+                TASK_INVALID_INPUT,
+                "Project ID must be a non-empty string of at most 128 "
+                "characters.",
+                retryable=False,
+            )
+    _scan = scan_for_sensitive_data(title, body_text, metadata_text,
+                                    project_id)
     if _scan:
         raise TaskStoreError(
             TASK_SECRET_DETECTED,
@@ -268,15 +280,6 @@ def prepare_record(
                 TASK_SECRET_DETECTED,
                 "Secret material detected in actor identifier; the "
                 "record was rejected and nothing was stored.",
-                retryable=False,
-            )
-    if project_id is not None:
-        if (not isinstance(project_id, str) or not project_id.strip()
-                or len(project_id) > 128):
-            raise TaskStoreError(
-                TASK_INVALID_INPUT,
-                "Project ID must be a non-empty string of at most 128 "
-                "characters.",
                 retryable=False,
             )
     return {

@@ -369,6 +369,45 @@ class CliTests(CliTestCase):
             self.run_cli("status-summary")
             popen.assert_not_called()
 
+    def test_reject_via_cli(self):
+        self.create_task("T-REJ-CLI")
+        self.run_cli("task-status", "--id", "T-REJ-CLI", "--status", "PLANNED",
+                     "--actor", "engineer")
+        self.run_cli("task-status", "--id", "T-REJ-CLI",
+                     "--status", "AWAITING_APPROVAL", "--actor", "engineer")
+        rc, output = self.run_cli("reject", "--id", "T-REJ-CLI",
+                                  "--actor", "owner", "--reason", "scope unclear")
+        self.assertEqual(rc, 0)
+        self.assertIn("[PLANNED]", output)
+        rc, output = self.run_cli("task-show", "--id", "T-REJ-CLI")
+        self.assertIn("approval_rejected", output)
+        self.assertNotIn("approval_granted", output)
+
+    def test_transitions_output_shows_gated_paths(self):
+        rc, output = self.run_cli("transitions")
+        self.assertEqual(rc, 0)
+        lines = dict(line.split(": ", 1) for line in output.splitlines())
+        self.assertEqual(lines["AWAITING_APPROVAL"],
+                         "APPROVED (approve), PLANNED (reject)")
+        self.assertEqual(lines["AWAITING_REVIEW"],
+                         "COMPLETED (review), REVISION_REQUIRED (review)")
+        self.assertIn("RUNNING (claim)", lines["APPROVED"])
+        self.assertIn("APPROVED (release, recover)", lines["RUNNING"])
+        terminal = {status for status, targets in lines.items()
+                    if targets == "(terminal)"}
+        self.assertEqual(terminal, {"COMPLETED", "CANCELLED"})
+
+    def test_task_create_rejects_secret_shaped_id_without_echo(self):
+        secret_shaped = "AKIA" + "ABCDEFGHIJKLMNOP"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            rc = main(["--db", self.db_path, "task-create", "--id",
+                       secret_shaped, "--title", "Example", "--project", "ACC"])
+        self.assertEqual(rc, 2)
+        self.assertIn("Secret material", stderr.getvalue())
+        self.assertNotIn(secret_shaped, stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

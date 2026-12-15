@@ -27,7 +27,7 @@ import sqlite3
 import stat
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterator, Optional
 
 from acc.tasks.errors import (
@@ -189,6 +189,17 @@ def _validate_root_chain(root) -> None:
             )
 
 
+def _is_reserved_component(part: str) -> bool:
+    """Windows reserved-name check for one path component.
+
+    Python 3.13+ provides ``os.path.isreserved``; ``PurePath.is_reserved()``
+    is deprecated in 3.13 and removed in 3.15, so it is used only on 3.12."""
+    isreserved = getattr(os.path, "isreserved", None)
+    if isreserved is not None:
+        return isreserved(part)
+    return PureWindowsPath(part).is_reserved()
+
+
 def _validate_db_path(path) -> Path:
     """Restrict database paths to the approved ignored workspace
     directories. Rejects traversal, symlinks, junctions/reparse points,
@@ -203,7 +214,7 @@ def _validate_db_path(path) -> Path:
     # SQLite paths on Windows must not select NTFS alternate data streams,
     # reserved device names, or spellings Win32 normalizes differently.
     if os.name == "nt" and any(
-        ":" in part or part.endswith((".", " ")) or Path(part).is_reserved()
+        ":" in part or part.endswith((".", " ")) or _is_reserved_component(part)
         for part in candidate.parts[1:]
     ):
         raise TaskStoreError(TASK_DB_PATH_REJECTED, "Invalid database path.")

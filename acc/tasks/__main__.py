@@ -18,6 +18,7 @@ from acc.tasks import (
     TaskStoreError,
 )
 from acc.tasks.errors import TASK_CLAIM_TOKEN_INVALID
+from acc.tasks.registry import GATED_TRANSITIONS
 
 
 def _open_task_store(db_path: Optional[str]) -> TaskStore:
@@ -152,6 +153,16 @@ def _cmd_approve(args) -> int:
     store = _open_task_store(args.db)
     try:
         task = store.approve_task(args.id, actor=args.actor, note=args.note or "")
+    finally:
+        store.close()
+    _print_task(task)
+    return 0
+
+
+def _cmd_reject(args) -> int:
+    store = _open_task_store(args.db)
+    try:
+        task = store.reject_task(args.id, actor=args.actor, reason=args.reason)
     finally:
         store.close()
     _print_task(task)
@@ -336,6 +347,18 @@ def build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("--note", default="")
     approve_parser.set_defaults(func=_cmd_approve)
 
+    reject_parser = subparsers.add_parser(
+        "reject", help="Record a rejected approval (AWAITING_APPROVAL -> PLANNED)."
+    )
+    reject_parser.add_argument("--id", required=True)
+    reject_parser.add_argument(
+        "--actor", required=True,
+        help="Approver attribution label (operator-supplied; not an "
+        "authenticated identity).",
+    )
+    reject_parser.add_argument("--reason", required=True)
+    reject_parser.set_defaults(func=_cmd_reject)
+
     review_parser = subparsers.add_parser(
         "review", help="Record a review outcome (approved | revision_required)."
     )
@@ -442,7 +465,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _print_transitions(args) -> int:
     for status, targets in TRANSITIONS.items():
-        print(f"{status}: {', '.join(sorted(targets)) if targets else '(terminal)'}")
+        shown = sorted(targets) + [
+            f"{target} ({command})"
+            for target, command in sorted(GATED_TRANSITIONS.get(status, {}).items())
+        ]
+        print(f"{status}: {', '.join(shown) if shown else '(terminal)'}")
     return 0
 
 

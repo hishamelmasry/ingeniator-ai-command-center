@@ -39,7 +39,7 @@ test evidence and publication status.
 - Append-only audit events (enforced by SQLite triggers) and a project
   status summary.
 - Operator CLI (`python -m acc.tasks`): init, task-create, task-list,
-  task-show, task-status, approve, review, claim, release, recover,
+  task-show, task-status, approve, reject, review, claim, release, recover,
   decision-register, blocker-register, blocker-list, status-summary,
   transitions — local bookkeeping only; it never launches agents. See the
   [synthetic walkthrough](examples/workflow.md).
@@ -66,8 +66,9 @@ bundles, pilot artifacts, credentials, and all other development artifacts
 
 ## Requirements and installation
 
-Python 3.12 or newer. Standard library only; no third-party dependencies, no
-installation step beyond cloning. See [docs/installation.md](docs/installation.md).
+Minimum Python 3.12. Tested only with CPython 3.12 on Windows 11; other
+Python versions and platforms are untested. Standard library only; no
+third-party dependencies, no installation step beyond cloning. See [docs/installation.md](docs/installation.md).
 
 ## Quick start
 

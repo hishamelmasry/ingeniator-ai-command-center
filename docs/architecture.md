@@ -10,7 +10,8 @@ code, no subprocess use, and no provider integration in this package.
     +---------------------------------------------+
     |  Operator CLI (python -m acc.tasks)         |
     |  task-create/list/show/status | approve |   |
-    |  review | claim | release | recover |       |
+    |  reject | review | claim | release |        |
+    |  recover | transitions                      |
     |  decision-register | blocker-register |     |
     |  blocker-list | status-summary | init       |
     +----------------------+----------------------+
@@ -51,14 +52,17 @@ transaction, so validation and update cannot race.
 
 ## State machine
 
-Transitions not listed are invalid; the two gated transitions must go through
-their dedicated audited commands.
+Transitions not listed are invalid; the gated transitions (marked "only")
+must go through their dedicated audited commands. `python -m acc.tasks
+transitions` prints the same table.
 
     CREATED           -> PLANNED | CANCELLED
     PLANNED           -> AWAITING_APPROVAL | CANCELLED
     AWAITING_APPROVAL -> APPROVED (approve_task only)
+                       | PLANNED (reject_task only; records approval_rejected)
     APPROVED          -> RUNNING (claim_task only) | CANCELLED
     RUNNING           -> AWAITING_REVIEW | COMPLETED | FAILED | CANCELLED
+                       | APPROVED (release_claim or recover_abandoned_claim only)
     AWAITING_REVIEW   -> COMPLETED | REVISION_REQUIRED (record_review only)
     REVISION_REQUIRED -> PLANNED | CANCELLED
     FAILED            -> PLANNED | CANCELLED

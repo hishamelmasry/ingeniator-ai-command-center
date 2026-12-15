@@ -11,8 +11,8 @@ every change:
 
     python -B -m unittest discover -s tests -t .
 
-Python 3.12+ standard library only. Do not add third-party runtime
-dependencies.
+Python standard library only (minimum Python 3.12). Do not add third-party
+runtime dependencies.
 
 ## How to contribute
 

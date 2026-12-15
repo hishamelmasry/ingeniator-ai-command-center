@@ -292,6 +292,64 @@ class DatabasePathTests(unittest.TestCase):
                 Database(make_db_path(self))
         self.assertEqual(ctx.exception.code, TASK_DB_PATH_REJECTED)
 
+    @unittest.skipUnless(os.name == "nt", "Windows reserved device names")
+    def test_reserved_device_name_rejected(self):
+        for name in ("NUL.sqlite3", "con.sqlite3"):
+            with self.subTest(name=name):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    Database(_TMP_DIR / name)
+                self.assertEqual(ctx.exception.code, TASK_DB_PATH_REJECTED)
+
+    @unittest.skipUnless(os.name == "nt", "Windows reserved device names")
+    def test_validation_survives_removed_pathlib_is_reserved(self):
+        """Simulates Python 3.15, where PurePath.is_reserved() no longer
+        exists and os.path.isreserved() is the supported check."""
+        import pathlib
+
+        def removed(_self):
+            raise AttributeError("is_reserved was removed in Python 3.15")
+
+        def isreserved(part):
+            return part.upper().startswith(("NUL.", "CON."))
+
+        with mock.patch.object(pathlib.PurePath, "is_reserved", removed,
+                               create=True), \
+                mock.patch.object(os.path, "isreserved", isreserved,
+                                  create=True):
+            Database(make_db_path(self)).close()
+            with self.assertRaises(TaskStoreError) as ctx:
+                Database(_TMP_DIR / "NUL.sqlite3")
+        self.assertEqual(ctx.exception.code, TASK_DB_PATH_REJECTED)
+
+    def test_reserved_check_prefers_os_path_isreserved(self):
+        import acc.tasks.database as database_module
+
+        calls = []
+
+        def isreserved(part):
+            calls.append(part)
+            return part.upper().startswith("NUL.")
+
+        with mock.patch.object(os.path, "isreserved", isreserved,
+                               create=True), \
+                mock.patch.object(
+                    database_module, "PureWindowsPath",
+                    side_effect=AssertionError("fallback must not run")):
+            self.assertTrue(database_module._is_reserved_component("NUL.sqlite3"))
+            self.assertFalse(database_module._is_reserved_component("acc.sqlite3"))
+        self.assertEqual(calls, ["NUL.sqlite3", "acc.sqlite3"])
+
+    @unittest.skipUnless(
+        hasattr(__import__("pathlib").PurePath, "is_reserved"),
+        "the Python 3.12 fallback needs PurePath.is_reserved()",
+    )
+    def test_reserved_check_falls_back_on_python_312(self):
+        import acc.tasks.database as database_module
+
+        with mock.patch.object(os.path, "isreserved", None, create=True):
+            self.assertTrue(database_module._is_reserved_component("NUL.sqlite3"))
+            self.assertFalse(database_module._is_reserved_component("acc.sqlite3"))
+
 
 class TransitionTests(RegistryTestCase):
     def test_happy_path_through_review(self):
@@ -400,6 +458,116 @@ class TransitionTests(RegistryTestCase):
                 "T-NOREVIEWSTATE", actor="reviewer", outcome="approved"
             )
         self.assertEqual(ctx.exception.code, TASK_INVALID_TRANSITION)
+
+    def test_only_completed_and_cancelled_are_terminal(self):
+        from acc.tasks.registry import GATED_TRANSITIONS
+
+        self.assertLessEqual(set(GATED_TRANSITIONS), set(STATUSES))
+        terminal = {
+            status for status in STATUSES
+            if not TRANSITIONS[status] and not GATED_TRANSITIONS.get(status)
+        }
+        self.assertEqual(terminal, {"COMPLETED", "CANCELLED"})
+
+
+class ApprovalRejectionTests(RegistryTestCase):
+    """An approval decision can be negative: reject_task returns the task
+    to PLANNED with its own audit event, and set_status cannot bypass it."""
+
+    def _awaiting(self, task_id="T-REJ", **overrides):
+        self.make_task(task_id, **overrides)
+        self.store.set_status(task_id, "PLANNED", actor="engineer")
+        self.store.set_status(task_id, "AWAITING_APPROVAL", actor="engineer")
+        return task_id
+
+    def _event_types(self, task_id):
+        return [event["event_type"] for event in self.store.get_events(task_id)]
+
+    def test_reject_returns_task_to_planned_with_audit_event(self):
+        task_id = self._awaiting()
+        task = self.store.reject_task(task_id, actor="owner",
+                                      reason="scope unclear")
+        self.assertEqual(task["status"], "PLANNED")
+        events = self.store.get_events(task_id)
+        self.assertEqual([e["event_type"] for e in events[-2:]],
+                         ["approval_rejected", "status_changed"])
+        self.assertEqual(events[-2]["actor"], "owner")
+        self.assertEqual(json.loads(events[-2]["detail"]),
+                         {"reason_length": len("scope unclear")})
+        self.assertEqual(json.loads(events[-1]["detail"]),
+                         {"from": "AWAITING_APPROVAL", "to": "PLANNED"})
+        self.assertNotIn("approval_granted", self._event_types(task_id))
+
+    def test_reject_requires_awaiting_approval(self):
+        self.make_task("T-REJ-EARLY")
+        self.drive_to_approved("T-REJ-LATE")
+        for task_id in ("T-REJ-EARLY", "T-REJ-LATE"):
+            with self.subTest(task=task_id):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.reject_task(task_id, actor="owner", reason="no")
+                self.assertEqual(ctx.exception.code, TASK_INVALID_TRANSITION)
+        self.assertEqual(self.store.get_task("T-REJ-LATE")["status"], "APPROVED")
+
+    def test_reject_missing_task(self):
+        with self.assertRaises(TaskStoreError) as ctx:
+            self.store.reject_task("T-GHOST", actor="owner", reason="no")
+        self.assertEqual(ctx.exception.code, TASK_NOT_FOUND)
+
+    def test_assigned_agent_cannot_reject(self):
+        task_id = self._awaiting(assigned_agent="worker")
+        for actor in ("worker", " WORKER "):
+            with self.subTest(actor=actor):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.reject_task(task_id, actor=actor,
+                                           reason="withdraw")
+                self.assertEqual(ctx.exception.code, TASK_INVALID_INPUT)
+        self.assertEqual(self.store.get_task(task_id)["status"],
+                         "AWAITING_APPROVAL")
+
+    def test_reject_requires_actor_and_screened_reason(self):
+        task_id = self._awaiting()
+        cases = (
+            ("", "reason", TASK_INVALID_INPUT),
+            (None, "reason", TASK_INVALID_INPUT),
+            ("owner", "   ", TASK_INVALID_INPUT),
+            ("owner", "x" * 1001, TASK_INVALID_INPUT),
+            # Runtime-constructed so this file text stays scanner-clean.
+            ("owner", "pass" + "word: synthetic-example", TASK_SECRET_DETECTED),
+        )
+        for actor, reason, code in cases:
+            with self.subTest(actor=actor, reason=reason[:12]):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.reject_task(task_id, actor=actor, reason=reason)
+                self.assertEqual(ctx.exception.code, code)
+                self.assertNotIn("synthetic-example", ctx.exception.message)
+        self.assertEqual(self.store.get_task(task_id)["status"],
+                         "AWAITING_APPROVAL")
+        self.assertNotIn("approval_rejected", self._event_types(task_id))
+
+    def test_no_side_door_out_of_awaiting_approval(self):
+        task_id = self._awaiting()
+        for target in ("PLANNED", "CANCELLED"):
+            with self.subTest(target=target):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.set_status(task_id, target, actor="owner")
+                self.assertEqual(ctx.exception.code, TASK_INVALID_TRANSITION)
+        self.assertEqual(self.store.get_task(task_id)["status"],
+                         "AWAITING_APPROVAL")
+
+    def test_rejected_task_can_be_cancelled(self):
+        task_id = self._awaiting()
+        self.store.reject_task(task_id, actor="owner", reason="not needed")
+        cancelled = self.store.set_status(task_id, "CANCELLED", actor="owner")
+        self.assertEqual(cancelled["status"], "CANCELLED")
+
+    def test_rejected_task_can_be_resubmitted_approved_and_claimed(self):
+        task_id = self._awaiting()
+        self.store.reject_task(task_id, actor="owner", reason="split it")
+        self.store.set_status(task_id, "AWAITING_APPROVAL", actor="engineer")
+        self.store.approve_task(task_id, actor="owner")
+        claimed = self.store.claim_task(task_id, agent="codex",
+                                        claim_token="fresh")
+        self.assertEqual(claimed["status"], "RUNNING")
 
 
 class ClaimOwnershipTests(RegistryTestCase):
@@ -936,6 +1104,74 @@ class SecretExclusionTests(RegistryTestCase):
         self.assertEqual(ctx.exception.code, TASK_SECRET_DETECTED)
         self.assertNotIn(SYNTHETIC_KEY, ctx.exception.message)
         self.assertIsNone(self.store.get_task("T-ACTOR"))
+
+
+class IdentifierScreeningTests(RegistryTestCase):
+    """Identifiers are persisted text too: secret-shaped task and project
+    identifiers are rejected and nothing is stored. Values are built at
+    runtime so this file text stays scanner-clean."""
+
+    AWS_SHAPED = "AKIA" + "ABCDEFGHIJKLMNOP"
+    KEY_SHAPED = "sk-" + "a1b2c3d4" * 3
+
+    def assert_nothing_stored(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            counts = (
+                conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM memory_records").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+            )
+        finally:
+            conn.close()
+        self.assertEqual(counts, (0, 0, 0))
+
+    def test_secret_shaped_task_id_rejected(self):
+        with self.assertRaises(TaskStoreError) as ctx:
+            self.make_task(self.AWS_SHAPED)
+        self.assertEqual(ctx.exception.code, TASK_SECRET_DETECTED)
+        self.assertNotIn(self.AWS_SHAPED, ctx.exception.message)
+        self.assert_nothing_stored()
+
+    def test_secret_shaped_project_id_rejected(self):
+        with self.assertRaises(TaskStoreError) as ctx:
+            self.store.create_task("T-ID", "Title", self.KEY_SHAPED)
+        self.assertEqual(ctx.exception.code, TASK_SECRET_DETECTED)
+        self.assertNotIn(self.KEY_SHAPED, ctx.exception.message)
+        self.assert_nothing_stored()
+
+    def test_operational_plan_rolls_back_on_secret_shaped_ids(self):
+        for task_id, project_id in ((self.AWS_SHAPED, "ACC"),
+                                    ("T-PLAN", self.KEY_SHAPED)):
+            with self.subTest(task_id=task_id[:4], project_id=project_id[:3]):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    self.store.register_operational_plan(
+                        task_id=task_id, title="Plan", project_id=project_id,
+                        record_body={"objective": "plan"},
+                    )
+                self.assertEqual(ctx.exception.code, TASK_SECRET_DETECTED)
+        self.assert_nothing_stored()
+
+    def test_memory_project_id_is_screened(self):
+        memory = MemoryStore(self.db_path)
+        self.addCleanup(memory.close)
+        for project_id in ("pass" + "word=synthetic-example",
+                           "someone" + "@example.com"):
+            with self.subTest(project_id=project_id[:4]):
+                with self.assertRaises(TaskStoreError) as ctx:
+                    memory.add_record("decision", "Record", {"k": "v"},
+                                      project_id=project_id)
+                self.assertEqual(ctx.exception.code, TASK_SECRET_DETECTED)
+                self.assertNotIn(project_id, ctx.exception.message)
+        self.assert_nothing_stored()
+
+    def test_memory_project_id_type_is_validated_before_screening(self):
+        memory = MemoryStore(self.db_path)
+        self.addCleanup(memory.close)
+        with self.assertRaises(TaskStoreError) as ctx:
+            memory.add_record("decision", "Record", {"k": "v"}, project_id=5)
+        self.assertEqual(ctx.exception.code, TASK_INVALID_INPUT)
+        self.assert_nothing_stored()
 
 
 class NoAgentExecutionTests(RegistryTestCase):

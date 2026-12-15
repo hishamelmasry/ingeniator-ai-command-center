@@ -30,7 +30,8 @@ State machine (fail closed; transitions not listed are invalid):
 
     CREATED           -> PLANNED | CANCELLED
     PLANNED           -> AWAITING_APPROVAL | CANCELLED
-    AWAITING_APPROVAL -> (APPROVED only via approve_task)
+    AWAITING_APPROVAL -> (APPROVED only via approve_task | PLANNED only via
+                          reject_task)
     APPROVED          -> (RUNNING only via claim_task) | CANCELLED
     RUNNING           -> AWAITING_REVIEW | COMPLETED | FAILED | CANCELLED
     AWAITING_REVIEW   -> (COMPLETED | REVISION_REQUIRED only via record_review)
@@ -89,7 +90,7 @@ STATUSES = (
 TRANSITIONS: dict = {
     "CREATED": {"PLANNED", "CANCELLED"},
     "PLANNED": {"AWAITING_APPROVAL", "CANCELLED"},
-    "AWAITING_APPROVAL": set(),
+    "AWAITING_APPROVAL": set(),         # via approve_task / reject_task only
     "APPROVED": {"CANCELLED"},          # RUNNING only via claim_task
     "RUNNING": {"AWAITING_REVIEW", "COMPLETED", "FAILED", "CANCELLED"},
     "AWAITING_REVIEW": set(),           # via record_review only
@@ -97,6 +98,15 @@ TRANSITIONS: dict = {
     "COMPLETED": set(),
     "FAILED": {"PLANNED", "CANCELLED"},
     "CANCELLED": set(),
+}
+
+# Transitions that exist only through their dedicated audited operation
+# (set_status refuses them). Used for display; not consulted by set_status.
+GATED_TRANSITIONS: dict = {
+    "AWAITING_APPROVAL": {"APPROVED": "approve", "PLANNED": "reject"},
+    "APPROVED": {"RUNNING": "claim"},
+    "RUNNING": {"APPROVED": "release, recover"},
+    "AWAITING_REVIEW": {"COMPLETED": "review", "REVISION_REQUIRED": "review"},
 }
 
 _TERMINAL_STATUSES = ("COMPLETED", "CANCELLED")
@@ -241,6 +251,8 @@ class TaskStore:
         project_id = _validate_identifier(
             project_id, "Project ID", max_length=128
         )
+        # Identifiers are persisted text too: screen them like titles.
+        _validate_secret_free(task_id, project_id)
         if assigned_agent is not None:
             assigned_agent = _validate_text(
                 assigned_agent, "Assigned agent", max_length=64, allow_empty=True
@@ -645,6 +657,45 @@ class TaskStore:
             self.db.record_event(
                 "status_changed", task_id=task_id, actor=actor,
                 detail={"from": "AWAITING_APPROVAL", "to": "APPROVED"},
+            )
+        return self.get_task(task_id)
+
+    def reject_task(self, task_id: str, *, actor: str, reason: str) -> dict:
+        """Record a negative approval decision: AWAITING_APPROVAL -> PLANNED.
+
+        Same independence rule as approve_task (the assigned agent label
+        cannot decide on its own task). The reason is required and screened;
+        only its length is stored. From PLANNED the task can be revised and
+        resubmitted, or cancelled through the normal transitions."""
+        if not isinstance(actor, str) or not actor.strip():
+            raise TaskStoreError(TASK_INVALID_INPUT, "An approver is required.")
+        reason = _validate_text(reason, "Rejection reason",
+                                max_length=MAX_NOTE_LENGTH)
+        _validate_secret_free(reason)
+        actor = _validate_actor(actor)
+        with self.db.transaction() as conn:
+            task = self.db.query_one(_SQL_GET_TASK, (task_id,))
+            if task is None:
+                raise TaskStoreError(
+                    TASK_NOT_FOUND, "Task does not exist.", retryable=False
+                )
+            if task["status"] != "AWAITING_APPROVAL":
+                raise TaskStoreError(
+                    TASK_INVALID_TRANSITION,
+                    "Only tasks in AWAITING_APPROVAL can be rejected.",
+                    retryable=False,
+                )
+            assigned = task["assigned_agent"]
+            if assigned and assigned.strip().casefold() == actor.strip().casefold():
+                raise TaskStoreError(TASK_INVALID_INPUT, "An independent approver is required.")
+            conn.execute(_SQL_SET_STATUS, ("PLANNED", _utc_now(), task_id))
+            self.db.record_event(
+                "approval_rejected", task_id=task_id, actor=actor,
+                detail={"reason_length": len(reason)},
+            )
+            self.db.record_event(
+                "status_changed", task_id=task_id, actor=actor,
+                detail={"from": "AWAITING_APPROVAL", "to": "PLANNED"},
             )
         return self.get_task(task_id)
 

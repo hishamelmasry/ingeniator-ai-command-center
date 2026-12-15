@@ -6,9 +6,10 @@ sufficient.
 
 ## Requirements
 
-- Python 3.12 or newer (`python --version`).
-- Windows, Linux, or macOS. The test suite is exercised on Windows; offline CI
-  for Linux is a planned roadmap item.
+- Minimum Python 3.12 (`python --version`). Tested only with CPython 3.12;
+  other Python versions are untested.
+- Tested only on Windows 11. Linux and macOS are untested; offline CI for
+  Linux is a planned roadmap item.
 - A local filesystem location for the SQLite ledger that only the trusted
   operator can write.
 
