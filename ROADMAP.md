@@ -8,9 +8,12 @@ the reviewed public-files.txt allowlist. PUBLIC-MANIFEST.txt records
 SHA-256 evidence locally. The discontinued builder, its dedicated tests,
 and the three earlier local release candidates remain development artifacts.
 
-The owner independently ran the public-source suite and reported 116 of 116
-tests passing in 1.899 seconds. Release changes require independent review
-through a native pull request before the repository and tag go public.
+The owner independently ran the public-source suite before the release
+stabilization changes and reported 116 of 116 tests passing in 1.899
+seconds. Release changes require independent review of the actual code and
+tests under the
+[Independent review policy](CONTRIBUTING.md#independent-review-policy)
+before the repository and tag go public; a pull request is not required.
 
 ## Deferred work
 
@@ -28,8 +31,8 @@ through a native pull request before the repository and tag go public.
   baseline tests).
 - Orchestrator pilot on a synthetic task: operator-reported outcome 13/13
   pilot tests passed after two correction rounds, zero remaining P0/P1/P2
-  findings; automated delegation blocked by permission requirements and not
-  implemented. The pilot ran in its own isolated environment; its rounds
+  findings; automated delegation not implemented, deferred by the owner for
+  this alpha. The pilot ran in its own isolated environment; its rounds
   are not recorded in this repository's ledger.
 - Task-linked decision records from the CLI with regression tests
   (ACC-RELEASE-01).
@@ -37,11 +40,16 @@ through a native pull request before the repository and tag go public.
   candidates (ACC-RELEASE-03, ACC-RELEASE-05): repository containment,
   task/project consistency with inheritance, audit-evidence attribution
   corrected (actor labels documented as operator-supplied; native
-  pull-request review requirement documented), immutable release
-  directories, and expanded regression coverage. The candidates from those
+  pull-request review requirement documented, since replaced by the
+  [Independent review policy](CONTRIBUTING.md#independent-review-policy)),
+  immutable release directories, and expanded regression coverage. The candidates from those
   rounds are preserved as development artifacts; the builder is
   discontinued.
 - Source-only scope (ACC-RELEASE-07): reviewed public-files.txt allowlist,
   clean public-source directory, per-file SHA-256 manifest evidence, and
   the Codex-identified decision regression test corrected (rejected
   decision records verified absent at the database level).
+- Release stabilization (ACC-RELEASE-11): Python 3.15-compatible
+  reserved-name check, secret screening of task and project identifiers, an
+  audited approval rejection (`reject`), corrected security wording, and an
+  independent review policy that does not require a pull request.

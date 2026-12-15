@@ -1,5 +1,9 @@
 # Orchestrator pilot report
 
+> **Status: historical (pre-alpha).** The owner deferred automated delegation
+> for v0.1.0-alpha; it is not a release gate. [ROADMAP.md](../ROADMAP.md) is
+> the current source of truth.
+
 ## Purpose
 
 The pilot (proposal in [P2.md](../P2.md)) exercised the full ACC task
@@ -27,10 +31,11 @@ verify the pilot run:
   results, file diff), Python AST inspection of the change without executing
   worker code, and a distinct read-only reviewer verifying the same diff.
 
-## Blocker: automatic delegation
+## Automated delegation (deferred)
 
-**Automated delegation is not implemented and remains blocked by permission
-requirements.** The worker environment requires explicit permission grants
+**Automated delegation is not implemented; it is deferred by the owner for
+this alpha** (the pilot needed permission grants that were not approved at
+the time). The worker environment requires explicit permission grants
 (provider, tool, and integration allowances) that are not yet approved in the
 target deployment; until those are pinned, the orchestrator cannot hand off
 execution to a worker session automatically. Local sandbox constraints
@@ -43,21 +48,13 @@ Consequences for the alpha:
 - A local operator can record a manual handoff in the ledger while the
   automated integration is developed (see the
   [synthetic walkthrough](../examples/workflow.md)).
-- The public release gate in the [roadmap](../ROADMAP.md) stays closed until
-  automated delegation passes under the P2.md rules.
 
-## Native pull-request review requirement
+## Release review
 
-Release changes — code, documentation, and release candidates — must be
-reviewed and approved through the native pull-request review process by a
-reviewer independent of the implementer (for example, a pull request opened by
-the implementation agent and reviewed by the independent auditor). Ledger
-`review` events are operator-supplied bookkeeping: a review recorded through
-the CLI by the same operator environment never satisfies this requirement,
-and no session references should be inferred from actor labels. The
-independent audits that rejected the v0.1.0-alpha and v0.1.0-alpha.2
-candidates are examples of the required review; their findings are
-recorded in the ledger as `review_finding` records.
+Independent review of release changes follows the
+[Independent review policy](../CONTRIBUTING.md#independent-review-policy);
+ledger `review` events are operator-supplied bookkeeping and never count as
+that review, and no session references should be inferred from actor labels.
 
 ## Evidence handling
 
@@ -71,7 +68,8 @@ with the [security policy](../SECURITY.md).
 ## Status
 
 Pilot: reported complete with the results above (operator-supplied evidence).
-Automated delegation: not implemented, blocked by permission requirements.
-Manual handoff flow: supported by the CLI today. Release review: native
-pull-request review by an independent party required before any public
-release.
+Automated delegation: not implemented; deferred by the owner for this alpha.
+Manual handoff flow: supported by the CLI today. Release review: independent
+review of the actual code and tests under the
+[Independent review policy](../CONTRIBUTING.md#independent-review-policy); a
+pull request is not required.

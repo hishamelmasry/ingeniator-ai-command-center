@@ -98,14 +98,18 @@ none; a conflicting explicit project is rejected (enforced at write time).
 
 ## Security layers
 
-- Fail-closed secret screening (`acc/policy.py`) runs on every persisted text
-  field before it reaches the database; hits are rejected and never echoed.
+- Fail-closed secret screening (`acc/policy.py`) runs on every text and
+  identifier field ACC stores (task and project identifiers, titles, agent
+  and actor labels, memory records) before it reaches the database; hits are
+  rejected and never echoed. Approval notes, rejection reasons, review notes
+  and recovery reasons are screened, and only their length is stored.
 - Database paths must resolve inside `data/` or `tests/.tmp/`; traversal,
   symlinks, junctions/reparse points, NTFS alternate data streams, reserved
   device names, and hard-linked database files or sidecars are rejected before
   the SQLite open.
 - All SQL is parameterized; schema initialization and version bump are atomic.
-- The audit trail is append-only at the database level.
+- The audit trail is append-only through ACC (SQLite triggers); it is not
+  tamper-evident against anyone who can write the database file.
 
 ## Trust boundaries
 
@@ -121,20 +125,21 @@ none; a conflicting explicit project is rejected (enforced at write time).
 - **The ledger is NOT an authorization system.** Local approval and claim
   records are intent and bookkeeping, not authenticated multi-user
   authorization. Any local process that can write the database can write rows.
-  The value is a tamper-evident decision trail for a single trusted operator.
+  The value is an append-only decision trail for a single trusted operator.
 - **Actor labels are operator-supplied attribution, not authenticated
   identities.** Approval or review events recorded through the CLI by the
   same operator environment document that operator's bookkeeping — they are
   never independent multi-party review. Independent review of release
-  changes must happen through the native pull-request review process by a
-  party other than the implementer.
+  changes follows the
+  [Independent review policy](../CONTRIBUTING.md#independent-review-policy);
+  ledger review events never count as that review.
 
 ## What is deliberately out of scope
 
 - Launching agents or orchestrating sessions automatically — automated
-  delegation is not implemented (P2.md proposes a trial; blocked by
-  permission requirements — see the
-  [pilot report](orchestrator-pilot.md)).
+  delegation is not implemented; it is deferred by the owner for this alpha
+  (see the [roadmap](../ROADMAP.md); the historical [P2 proposal](../P2.md)
+  and [pilot report](orchestrator-pilot.md) are kept for reference).
 - Multi-user authentication, network services, and remote storage.
 - Automatic expiration of claims, retry loops, and background workers.
 

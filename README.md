@@ -29,7 +29,8 @@ test evidence and publication status.
   its own review). These are bookkeeping rules over operator-supplied
   labels, not authenticated independence — see the security model below.
 - Dependency enforcement (cycle checks, no start before dependencies are
-  COMPLETED) and atomic batch task registration with a linked plan record.
+  COMPLETED) and atomic batch task registration with a linked plan record
+  (both through the Python API; no CLI command yet).
 - Engineering memory: structured JSON records (decision, milestone,
   test_summary, review_finding, git_baseline, agent_capability, blocker,
   deferred_work), linkable to tasks from the CLI (`--task`), with bounded
@@ -57,11 +58,13 @@ bundles, pilot artifacts, credentials, and all other development artifacts
 
 ## Planned features (NOT implemented in this alpha)
 
-- Automated orchestrator-to-worker delegation — not implemented. The
+- Automated orchestrator-to-worker delegation — not implemented; deferred by
+  the owner for this alpha (see the [roadmap](ROADMAP.md)). The
   [provider-neutral worker contract](acc/providers.py) is a typed interface
   only; no adapter exists and the package cannot launch agents.
-- Codex-to-GLM automated runs under [P2.md](P2.md) (blocked by permission
-  requirements; see the [pilot report](docs/orchestrator-pilot.md)).
+- Codex-to-GLM automated runs under the historical [P2 proposal](P2.md) —
+  not implemented; deferred by the owner for this alpha (see the
+  [pilot report](docs/orchestrator-pilot.md)).
 - Offline CI (Windows and Linux) and published benchmarks.
 
 ## Requirements and installation
@@ -85,11 +88,11 @@ lifecycle, including recording a decision linked to a task.
 
 - [Installation instructions](docs/installation.md)
 - [Architecture and trust boundaries](docs/architecture.md)
-- [Orchestrator pilot report](docs/orchestrator-pilot.md)
+- [Orchestrator pilot report (historical)](docs/orchestrator-pilot.md)
 - [Security policy](SECURITY.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Release roadmap](ROADMAP.md)
-- [Proposed delegation trial](P2.md)
+- [Delegation trial proposal (historical, deferred)](P2.md)
 
 ## Security model (summary)
 
@@ -98,10 +101,11 @@ its commands. Actor names are operator-supplied attribution labels, not
 authenticated identities: approval and review events recorded through the
 CLI by the same operator environment are operator bookkeeping and never
 constitute independent multi-party review. Independent review of release
-changes must be performed through the native pull-request review process by
-a party other than the implementer. Claim tokens are hashed before storage
-and must be supplied over a private stdin stream. The sensitive-data
-scanner is heuristic defense in depth, not proof of absence. See
+changes follows the
+[Independent review policy](CONTRIBUTING.md#independent-review-policy);
+ledger review events never count as that review. Claim tokens are hashed
+before storage and must be supplied over a private stdin stream. The
+sensitive-data scanner is heuristic defense in depth, not proof of absence. See
 [SECURITY.md](SECURITY.md) and [docs/architecture.md](docs/architecture.md).
 
 ## License

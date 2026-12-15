@@ -25,6 +25,25 @@ class OperatorTests(unittest.TestCase):
                 self.store.approve_task("DEMO", actor=actor)
         self.assertEqual(self.store.get_task("DEMO")["status"], "AWAITING_APPROVAL")
 
+    def test_approver_cannot_claim_unassigned_task(self):
+        # Unassigned on purpose: on an assigned task the assigned-agent check
+        # would also reject the approver and hide a regression of this rule.
+        self.store.create_task("SEP", "Separation", "PROJECT")
+        for state in ("PLANNED", "AWAITING_APPROVAL"):
+            self.store.set_status("SEP", state, actor="manager")
+        self.store.approve_task("SEP", actor="owner")
+        for agent in ("owner", " OWNER "):
+            with self.assertRaises(TaskStoreError) as ctx:
+                self.store.claim_task("SEP", agent=agent,
+                                      claim_token=secrets.token_hex(16))
+            self.assertIn("approver cannot claim", ctx.exception.message)
+        self.assertEqual(self.store.get_task("SEP")["status"], "APPROVED")
+        self.assertIsNone(self.store.get_active_claim("SEP"))
+        self.assertNotIn("claim_acquired",
+                         [e["event_type"] for e in self.store.get_events("SEP")])
+        self.store.claim_task("SEP", agent="worker",
+                              claim_token=secrets.token_hex(16))
+
     def test_claim_secret_is_private_and_single_use(self):
         token = secrets.token_hex(32)
         self.store.approve_task("DEMO", actor="owner")
